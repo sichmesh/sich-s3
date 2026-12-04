@@ -1,0 +1,722 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SICH-S3 Wiring</title>
+<style>
+/* ---------------------------------------------------------------- themes */
+:root{
+  --font: system-ui,-apple-system,"Segoe UI",Roboto,Ubuntu,sans-serif;
+  --mono: ui-monospace,"Cascadia Mono","Consolas","DejaVu Sans Mono",monospace;
+}
+body{
+  --bg:#e9ecdf; --grid:#d7dccb; --grid2:#c9cfba;
+  --panel:#fbfbf7; --panel2:#f1f2ea; --line:#d6d8cc; --ink:#22251d; --dim:#6b7062; --faint:#9aa08f;
+  --accent:#d9480f; --ok:#2b8a3e; --warn:#c77700; --sel:#1c7ed6;
+  --pinFill:#e0b54a; --pinStroke:#8a6a17; --label:#f4f1e6; --labelDim:#c9c4b0;
+  --wireW:3.6; --wireDim:.18; --radius:12;
+  --g-pwr5:#d62828; --g-pwr3:#d62828; --g-gnd:#111111; --g-spi:#1971c2; --g-disp:#0c8599; --g-i2c:#2f9e44;
+  --g-i2s:#9c36b5; --g-uart:#e8a200; --g-ctrl:#4c6ef5; --g-gpio:#868e96; --g-rf:#495057;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font-family:var(--font);font-size:14px}
+button{font:inherit;color:inherit;cursor:pointer}
+.app{display:grid;grid-template-columns:300px 1fr 320px;grid-template-rows:56px 1fr;height:100vh}
+header.top{grid-column:1/-1;display:flex;align-items:center;gap:16px;padding:0 16px;border-bottom:1px solid var(--line);background:var(--panel)}
+.brand{font-weight:800;letter-spacing:.04em;font-size:17px}
+.brand small{font-weight:500;color:var(--dim);letter-spacing:0;margin-left:8px;font-size:13px}
+.top .sp{flex:1}
+.prog{display:flex;align-items:center;gap:10px;min-width:260px}
+.prog .num{font-weight:800;font-size:20px;font-variant-numeric:tabular-nums}
+.bar{flex:1;height:8px;border-radius:99px;background:var(--panel2);border:1px solid var(--line);overflow:hidden}
+.bar i{display:block;height:100%;background:var(--ok);width:0;transition:width .25s}
+.btn{border:1px solid var(--line);background:var(--panel2);padding:6px 11px;border-radius:8px;font-size:13px}
+.btn:hover{border-color:var(--dim)}
+.langsw{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--panel2)}
+.langsw button{display:flex;align-items:center;gap:6px;border:0;background:none;padding:5px 10px;font-size:13px;font-weight:600;color:var(--dim)}
+.langsw button.on{background:var(--panel);color:var(--ink);box-shadow:inset 0 -2px 0 var(--sel)}
+.langsw button:not(.on):hover{color:var(--ink)}
+.flag{width:20px;height:14px;border-radius:2px;box-shadow:0 0 0 1px rgba(0,0,0,.15);flex:none}
+/* side panels */
+aside{background:var(--panel);border-right:1px solid var(--line);overflow:auto;padding:14px}
+aside.info{border-right:0;border-left:1px solid var(--line)}
+h3{margin:14px 0 8px;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--dim)}
+h3:first-child{margin-top:0}
+.mods{list-style:none;margin:0;padding:0}
+.mods li button{width:100%;display:flex;align-items:center;gap:8px;padding:7px 8px;border:1px solid transparent;background:none;border-radius:8px;text-align:left}
+.mods li button:hover{background:var(--panel2)}
+.mods li button.on{border-color:var(--sel);background:var(--panel2)}
+.dot{width:10px;height:10px;border-radius:3px;flex:none}
+.mods .t{flex:1;min-width:0}
+.mods .t b{display:block;font-weight:600;font-size:13px}
+.mods .t > span{display:block;color:var(--dim);font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cnt{font-variant-numeric:tabular-nums;font-size:12px;color:var(--dim)}
+.cnt.full{color:var(--ok);font-weight:700}
+.badge{font-size:10px;padding:1px 6px;border-radius:99px;border:1px solid currentColor;margin-left:4px;white-space:nowrap}
+.badge.opt{color:var(--faint)}
+.badge.chk{color:var(--warn)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{display:flex;align-items:center;gap:6px;padding:4px 9px;border:1px solid var(--line);border-radius:99px;background:var(--panel2);font-size:12px}
+.chip.off{opacity:.4}
+.chip i{width:14px;height:3px;border-radius:2px}
+label.tg{display:flex;gap:8px;align-items:center;margin:8px 0;font-size:13px;cursor:pointer}
+.warns{list-style:none;margin:0;padding:0;font-size:12px}
+.warns li{padding:7px 0;border-top:1px dashed var(--line)}
+.warns b{display:block;color:var(--accent);font-family:var(--mono);font-size:12px}
+.warns span{color:var(--dim)}
+/* canvas */
+.stage{position:relative;overflow:hidden;background:var(--bg)}
+svg#cv{width:100%;height:100%;display:block;touch-action:none;cursor:grab;user-select:none}
+svg#cv.drag{cursor:grabbing}
+.zoom{position:absolute;right:12px;bottom:12px;display:flex;flex-direction:column;gap:6px}
+.zoom .btn{width:36px;height:36px;padding:0;font-size:18px;background:var(--panel)}
+.hint{position:absolute;left:12px;bottom:12px;font-size:12px;color:var(--dim);background:var(--panel);border:1px solid var(--line);padding:6px 10px;border-radius:8px}
+/* svg parts */
+.wire path.vis{fill:none;stroke-width:var(--wireW);stroke-linecap:round;stroke-linejoin:round;transition:opacity .15s}
+.wire path.hit{fill:none;stroke:transparent;stroke-width:12;cursor:pointer}
+.wire.todo path.vis{stroke-dasharray:7 6;opacity:.55}
+body .wire.todo path.vis{stroke-dasharray:none;opacity:.42}
+.wire.later path.vis{stroke-dasharray:2 6;opacity:.35}
+.dimmed .wire path.vis,.dimmed .stub,.dimmed .pin,.dimmed .board{opacity:var(--wireDim)}
+.dimmed .wire.hl path.vis,.dimmed .stub.hl,.dimmed .pin.hl,.dimmed .board.hl{opacity:1}
+.wire.hl path.vis{stroke-width:calc(var(--wireW) * 1.7)}
+.wire.sel path.vis{stroke:var(--sel)!important;opacity:1}
+.pin{cursor:pointer}
+.pin circle,.pin rect.pd{fill:var(--pinFill);stroke:var(--pinStroke);stroke-width:1.4}
+.pin.done circle,.pin.done rect.pd{fill:var(--ok);stroke:var(--ok)}
+.pin.hl circle,.pin.hl rect.pd{stroke:var(--sel);stroke-width:3}
+.pin text{font-size:11px;fill:var(--label);pointer-events:none;font-family:var(--mono)}
+.pin text.no{fill:var(--labelDim);font-size:9px}
+.pin.unused text{fill:var(--labelDim)}
+.board text.ttl{font-weight:700;font-size:14px;pointer-events:none}
+.board text.sub{font-size:10.5px;pointer-events:none}
+.board .tclick{cursor:pointer}
+.stub{pointer-events:auto}
+.stub text{font-size:10px;font-family:var(--mono);font-weight:700}
+.solder{fill:#c0c4c8;stroke:#7d848a;stroke-width:.8}
+/* tooltip */
+.tip{position:fixed;pointer-events:none;z-index:9;max-width:300px;background:var(--panel);border:1px solid var(--line);box-shadow:0 8px 24px rgba(0,0,0,.18);padding:10px 12px;border-radius:10px;font-size:12.5px;display:none}
+.tip b{font-size:13.5px}
+.tip .k{color:var(--dim)}
+.tip .note{margin-top:6px;color:var(--warn)}
+/* info panel */
+.empty{color:var(--dim);font-size:13px;line-height:1.5}
+.ititle{font-size:18px;font-weight:800;margin:0 0 2px}
+.isub{color:var(--dim);font-size:12px;margin-bottom:10px}
+.conns{list-style:none;margin:0;padding:0}
+.conns li{display:flex;gap:10px;align-items:flex-start;padding:8px 6px;border-top:1px solid var(--line);cursor:pointer}
+.conns li:hover{background:var(--panel2)}
+.cb{width:20px;height:20px;border:2px solid var(--dim);border-radius:5px;flex:none;display:grid;place-items:center;font-size:13px;margin-top:1px}
+.cb.on{background:var(--ok);border-color:var(--ok);color:#fff}
+.conns .f{font-family:var(--mono);font-size:12.5px}
+.conns .f i{font-style:normal;color:var(--dim)}
+.conns .n{display:block;color:var(--dim);font-size:11.5px;margin-top:2px}
+.conns .n.w{color:var(--warn)}
+.gtag{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:6px;vertical-align:1px}
+.row2{display:flex;gap:8px;margin:10px 0}
+.foot{margin-top:16px;font-size:11px;color:var(--faint);line-height:1.5}
+@media (max-width:1000px){.app{grid-template-columns:1fr;grid-template-rows:56px 1fr auto}aside.mods-p{display:none}aside.info{max-height:38vh;border-left:0;border-top:1px solid var(--line)}}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <div class="brand">SICH-S3<small data-t="sub"></small></div>
+    <div class="sp"></div>
+    <div class="prog"><span class="num" id="pct">0%</span><div class="bar"><i id="fill"></i></div><span class="cnt" id="cnt"></span></div>
+    <div class="langsw" id="lang"><button data-l="en" title="English"><svg class="flag" viewBox="0 0 60 30" aria-hidden="true"><clipPath id="fs"><path d="M0,0v30h60V0z"/></clipPath><clipPath id="ft"><path d="M30,15h30v15zv15H0zH0V0zV0h30z"/></clipPath><g clip-path="url(#fs)"><path d="M0,0v30h60V0z" fill="#012169"/><path d="M0,0 60,30M60,0 0,30" stroke="#fff" stroke-width="6"/><path d="M0,0 60,30M60,0 0,30" clip-path="url(#ft)" stroke="#C8102E" stroke-width="4"/><path d="M30,0v30M0,15h60" stroke="#fff" stroke-width="10"/><path d="M30,0v30M0,15h60" stroke="#C8102E" stroke-width="6"/></g></svg>EN</button><button data-l="uk" title="Українська"><svg class="flag" viewBox="0 0 60 40" aria-hidden="true"><rect width="60" height="20" fill="#0057B7"/><rect y="20" width="60" height="20" fill="#FFD700"/></svg>UA</button></div>
+    <button class="btn" id="resetLayout" data-t="resetLayout"></button>
+    <button class="btn" id="reset" data-t="reset"></button>
+  </header>
+
+  <aside class="mods-p">
+    <h3 data-t="modules"></h3>
+    <ul class="mods" id="mods"></ul>
+    <h3 data-t="buses"></h3>
+    <div class="chips" id="chips"></div>
+    <label class="tg"><input type="checkbox" id="showOpt" checked> <span data-t="showOpt"></span></label>
+    <h3 data-t="dont"></h3>
+    <ul class="warns" id="warns"></ul>
+  </aside>
+
+  <main class="stage">
+    <svg id="cv"><defs>
+      <pattern id="g1" width="20" height="20" patternUnits="userSpaceOnUse"><path d="M20 0H0V20" fill="none" stroke="var(--grid)" stroke-width="1"/></pattern>
+      <pattern id="g2" width="100" height="100" patternUnits="userSpaceOnUse"><rect width="100" height="100" fill="url(#g1)"/><path d="M100 0H0V100" fill="none" stroke="var(--grid2)" stroke-width="1.2"/></pattern>
+      <filter id="sh" x="-10%" y="-10%" width="120%" height="130%"><feDropShadow dx="0" dy=".35" stdDeviation=".35" flood-opacity=".25"/></filter>
+    </defs><g id="vp"><rect x="-4000" y="-4000" width="10000" height="10000" fill="url(#g2)" id="bgrect"/><g id="lw"></g><g id="lb"></g><g id="lp"></g></g></svg>
+    <div class="zoom"><button class="btn" id="zin" data-tt="zin">+</button><button class="btn" id="zout" data-tt="zout">−</button><button class="btn" id="zfit" data-tt="zfit">⤢</button></div>
+    <div class="hint" data-t="hint"></div>
+  </main>
+
+  <aside class="info" id="info"></aside>
+</div>
+<div class="tip" id="tip"></div>
+
+<script>
+'use strict';
+// ======================================================================= DATA
+// Every board is drawn to scale (millimetres, top view) with its pins where they really are.
+// Sources are listed per module in `src` and shown in the app.
+const GROUPS = {
+  pwr5:['5 V','5 В'], pwr3:['3.3 V','3.3 В'], gnd:['GND','GND'], spi:['SPI radio / SD','SPI радіо / SD'], disp:['Display SPI','SPI екрана'],
+  i2c:['I2C','I2C'], i2s:['I2S audio','I2S звук'], uart:['GPS UART','UART GPS'], ctrl:['Control','Керування'], rf:['Antennas / speaker','Антени / динамік'],
+};
+const S = 10;                                   // px per mm
+const ESP_NOTES = {
+  G0:['Strapping pin and the BOOT button.','Strapping-пін і кнопка BOOT.'], G3:['Strapping pin: no pull-ups.','Strapping-пін: без підтяжок.'],
+  G45:['Strapping pin: no pull-ups.','Strapping-пін: без підтяжок.'], G46:['Strapping pin: no pull-ups.','Strapping-пін: без підтяжок.'],
+  G35:['Used by Octal PSRAM (N16R8): do not use.','Зайнятий Octal PSRAM (N16R8): не чіпати.'], G36:['Used by Octal PSRAM (N16R8): do not use.','Зайнятий Octal PSRAM (N16R8): не чіпати.'],
+  G37:['Used by Octal PSRAM (N16R8): do not use.','Зайнятий Octal PSRAM (N16R8): не чіпати.'], G19:['Native USB.','Нативний USB.'], G20:['Native USB.','Нативний USB.'],
+  G48:['RGB LED on this clone: do not use.','RGB-світлодіод на цьому клоні: не використовувати.'],
+};
+
+// ---- ESP32-S3-DevKitC-1 (BFU_MCU footprint: 27.94 × 57.15 mm, 2 × 22 pins, pitch 2.54, rows 25.40 mm apart as on HW-678)
+const J1N = [['3V3a','3V3'],['3V3b','3V3'],['RST','RST'],['G4','4'],['G5','5'],['G6','6'],['G7','7'],['G15','15'],['G16','16'],['G17','17'],['G18','18'],['G8','8'],['G3','3'],['G46','46'],['G9','9'],['G10','10'],['G11','11'],['G12','12'],['G13','13'],['G14','14'],['5V','5V'],['GND1','GND']];
+const J3N = [['GND2','GND'],['G43','TX'],['G44','RX'],['G1','1'],['G2','2'],['G42','42'],['G41','41'],['G40','40'],['G39','39'],['G38','38'],['G37','37'],['G36','36'],['G35','35'],['G0','0'],['G45','45'],['G48','48'],['G47','47'],['G21','21'],['G20','20'],['G19','19'],['GND3','GND'],['GND4','GND']];
+const espPins = [...J1N.map(([id, n], i) => [id, n, 'J1-' + (i + 1), 1.27, 1.905 + i * 2.54]), ...J3N.map(([id, n], i) => [id, n, 'J3-' + (i + 1), 26.67, 1.905 + i * 2.54])];
+// ---- E22-xxxM30S (BFU_RF footprint, Ebyte datasheet: 24 × 38.5 mm; pins 1–11 right column bottom-up, 12–22 left column top-down; gap between 3–4 and 19–20)
+const E22N = ['GND','GND','GND','GND','GND','RXEN','TXEN','DIO2','VCC','VCC','GND','GND','DIO1','BUSY','NRST','MISO','MOSI','SCK','NSS','GND','ANT','GND'];
+const E22Y = [33.07, 30.53, 27.99, 20.39, 17.85, 15.31, 12.77, 10.23, 7.69, 5.15, 2.61];
+const e22Pins = () => E22N.map((n, i) => { const no = i + 1; return ['p' + no, n, String(no), no <= 11 ? 24 : 0, no <= 11 ? E22Y[i] : E22Y[22 - no]]; });
+// ---- Waveshare MCP23017 IO Expansion Board, SKU 15391 (38 × 23 mm; footprint from the official outline drawing)
+const MCPX = [5.96, 8.5, 11.04, 13.58, 16.12, 18.66, 21.2, 23.74, 26.28, 28.82];
+const mcpPins = [
+  ...['VCCb','GNDb','PB7','PB6','PB5','PB4','PB3','PB2','PB1','PB0'].map((id, i) => [id, id.replace(/b$/, ''), '', MCPX[i], 1.34]),
+  ...['VCCa','GNDa','PA0','PA1','PA2','PA3','PA4','PA5','PA6','PA7'].map((id, i) => [id, id.replace(/a$/, ''), '', MCPX[i], 21.66]),
+  ...[['VCC','VCC'],['GND','GND'],['SDA','SDA'],['SCL','SCL'],['ITA','INTA'],['ITB','INTB']].map(([id, n], i) => [id, n, 'I2C-' + (i + 1), 1.4, 5.15 + i * 2.54]),
+];
+// generic placeholder: pins in one row along the bottom edge, pitch p
+const row = (names, p = 2.54, x0 = 2.5, y = null) => names.map(([id, n], i) => [id, n, String(i + 1), x0 + i * p, y]);
+
+// module: id, title, sub, w, h (mm), shape, col (board colour), x, y (mm, world), rot (cw), pins [id, name, no, x, y] (local mm, top view)
+// ok: geometry confirmed by a source; src: where it comes from
+const MODULES = [
+  {id:'esp', title:'ESP32-S3-DevKitC-1', sub:['N16R8 · HW-678 clone', 'N16R8 · клон HW-678'], w:27.94, h:57.15, col:'#1f2326', x:150, y:30, rot:0, pins:espPins, kind:'devkit', ok:true,
+    src:['BFU_MCU:ESP32-S3-DevKitC-1 footprint (manufacturer drawing); pin order from the ESP32-S3-DevKitC-1 v1.1 user guide (J1/J3).', 'Футпринт BFU_MCU:ESP32-S3-DevKitC-1 (креслення виробника); порядок пінів — ESP32-S3-DevKitC-1 v1.1 user guide (J1/J3).']},
+  {id:'l868', title:'LoRa 868', sub:['E22-900M30S · SX1262', 'E22-900M30S · SX1262'], w:24, h:38.5, col:'#2f3b45', x:96, y:4, rot:180, pins:e22Pins(), kind:'e22', ok:true,
+    src:['BFU_RF:E22-900M30S footprint (Ebyte mechanical drawing).', 'Футпринт BFU_RF:E22-900M30S (механічне креслення Ebyte).']},
+  {id:'l433', title:'LoRa 433', sub:['E22-400M30S · SX1268 · EW scanner', 'E22-400M30S · SX1268 · сканер РЕБ'], w:24, h:38.5, col:'#2f3b45', x:96, y:50, rot:180, pins:e22Pins(), kind:'e22', ok:true, opt:true,
+    src:['BFU_RF:E22-400M30S footprint (Ebyte mechanical drawing).', 'Футпринт BFU_RF:E22-400M30S (механічне креслення Ebyte).'],
+    note:['Scanner only. Off in firmware without an antenna (USE_433 = false).', 'Лише сканер. Без антени прошивка його не вмикає (USE_433 = false).']},
+  {id:'amp', title:'MAX98357A', sub:['I2S amplifier', 'підсилювач I2S'], w:19.1, h:17.7, col:'#6a1b9a', x:113, y:100, rot:270, kind:'amp', ok:true,
+    pins:[['LRC','LRC','',1.93,15.23,[0,1]],['BCLK','BCLK','',4.47,15.23,[0,1]],['DIN','DIN','',7.01,15.23,[0,1]],['GAIN','GAIN','',9.55,15.23,[0,1]],['SD','SD','',12.09,15.23,[0,1]],['GND','GND','',14.63,15.23,[0,1]],['VIN','Vin','',17.17,15.23,[0,1]],['ON','SPK−','',7.8,3.43],['OP','SPK+','',11.3,3.43]],
+    src:['BFU_Audio:MAX98357A_Module footprint (vendor size, pins measured at 2.54 mm pitch).', 'Футпринт BFU_Audio:MAX98357A_Module (розмір продавця, піни виміряно з кроком 2.54 мм).']},
+  {id:'spk', title:['Speaker', 'Динамік'], sub:['oval · 8 Ω', 'овальний · 8 Ω'], w:30, h:20, shape:'ellipse', col:'#212529', x:76, y:104, rot:0, kind:'spk', ok:false,
+    pins:[['P','+','',27.6,7],['N','−','',27.6,13]],
+    src:['Model not specified: size approximate.', 'Модель не вказана: розмір приблизний.']},
+  {id:'sd', title:'microSD', sub:['3.3 V module · no regulator', 'модуль 3.3 В · без регулятора'], w:20, h:19, col:'#1565c0', x:112, y:126, rot:0, kind:'sd', ok:false, opt:true,
+    pins:[['VCC','3v3','1',18.4,3.15],['CS','CS','2',18.4,5.69],['MOSI','MOSI','3',18.4,8.23],['CLK','CLK','4',18.4,10.77],['MISO','MISO','5',18.4,13.31],['GND','GND','6',18.4,15.85]],
+    src:['Pin order from the module photo (3v3, CS, MOSI, CLK, MISO, GND). Board size approximate.', 'Порядок пінів — з фото модуля (3v3, CS, MOSI, CLK, MISO, GND). Розмір плати приблизний.']},
+  {id:'disp', title:'Waveshare 2inch LCD', sub:['ST7789V · 240×320 · PH2.0 8PIN', 'ST7789V · 240×320 · PH2.0 8PIN'], w:58, h:35, col:'#14532d', x:196, y:0, rot:0, kind:'disp', ok:false,
+    pins:row([['VCC','VCC'],['GND','GND'],['DIN','DIN'],['CLK','CLK'],['CS','CS'],['DC','DC'],['RST','RST'],['BL','BL']], 2.0, 1.6).map(p => [p[0], p[1], p[2], 1.4, 10.5 + (+p[2] - 1) * 2.0]),
+    src:['Waveshare wiki, 2inch LCD Module: 58 × 35 mm, screen 40.8 × 30.6 mm, PH2.0 8PIN: VCC GND DIN CLK CS DC RST BL. Connector position approximate.', 'Waveshare wiki, 2inch LCD Module: 58 × 35 мм, екран 40.8 × 30.6 мм, PH2.0 8PIN: VCC GND DIN CLK CS DC RST BL. Місце роз\'єму приблизне.']},
+  {id:'gps', title:'HGLRC M100-5883', sub:['GPS M10 + compass', 'GPS M10 + компас'], w:21, h:21, col:'#263238', x:196, y:44, rot:0, kind:'gps', ok:false,
+    pins:[['GND','GND','1',1.2,4.25],['VCC','VCC','2',1.2,6.75],['TX','TX','3',1.2,9.25],['RX','RX','4',1.2,11.75],['SCL','SCL','5',1.2,14.25],['SDA','SDA','6',1.2,16.75]],
+    src:['21 × 21 mm (GetFPV). All six pins on one side, connector with wires. Pin order and pitch not confirmed yet.', '21 × 21 мм (GetFPV). Усі шість виводів з одного боку, роз\'єм із дротами. Порядок виводів і крок ще не підтверджені.']},
+  {id:'buz', title:['Buzzer', 'Зумер'], sub:['piezo · PWM', 'п\'єзо · ШІМ'], w:12, h:12, shape:'circle', col:'#212529', x:226, y:48, rot:0, kind:'buz', ok:false,
+    pins:[['P','+','1',3.5,6],['N','−','2',8.5,6]], src:['Model not specified: shape approximate.', 'Модель не вказана: форма приблизна.']},
+  {id:'mcp', title:'Waveshare MCP23017', sub:['IO Expansion Board · SKU 15391 · I2C 0x20', 'IO Expansion Board · SKU 15391 · I2C 0x20'], w:38, h:23, col:'#1565c0', x:200, y:74, rot:0, pins:mcpPins, kind:'mcp', ok:true,
+    src:['Waveshare SKU 15391: 38 × 23 mm, 2.0 mm holes, I2C pads VCC GND SDA SCL INTA INTB, address by the A0/A1/A2 jumpers. Footprint from the official drawing.', 'Waveshare SKU 15391: 38 × 23 мм, отвори 2.0 мм, I2C-пади VCC GND SDA SCL INTA INTB, адреса — перемички A0/A1/A2. Футпринт — за офіційним кресленням.'],
+    note:['Address 0x20 is set by the A0/A1/A2 jumpers on the board.', 'Адреса 0x20 задається перемичками A0/A1/A2 на платі.']},
+  {id:'mic', title:'INMP441', sub:['I2S microphone · round board Ø14', 'мікрофон I2S · кругла плата Ø14'], w:14, h:14, shape:'circle', col:'#283593', x:204, y:106, rot:0, kind:'mic', ok:true,
+    pins:[['LR','L/R','1',4.46,3.19],['WS','WS','2',7,3.19],['SCK','SCK','3',9.54,3.19],['GND','GND','4',4.46,10.81],['VDD','VDD','5',7,10.81],['SD','SD','6',9.54,10.81]],
+    src:['BFU_Audio:INMP441_Module footprint (vendor diameter, holes from the drawing, 2.54 mm pitch).', 'Футпринт BFU_Audio:INMP441_Module (діаметр продавця, отвори з креслення, крок 2.54 мм).']},
+  {id:'pwr', title:'UPS 2 × 18650', sub:['Type-C charging · stable 5 V out', 'заряд Type-C · стабільний вихід 5 В'], w:76, h:44, col:'#263238', x:140, y:152, rot:0, kind:'ups', ok:false,
+    pins:[['V5','5V','',74.6,18],['GND','GND','',74.6,26]],
+    src:['Model not specified: shape approximate. 18650 cells: 18.6 × 65.2 mm.', 'Модель не вказана: форма приблизна. Акумулятори 18650: 18.6 × 65.2 мм.'],
+    note:['5 V out powers the devkit 5V input, both LoRa, the amplifier, the keyboard and the GPS.', 'Вихід 5 В живить вхід 5V девборда, обидві LoRa, підсилювач, клавіатуру і GPS.']},
+  {id:'kb', title:'CardKB', sub:['M5Stack v1.1 · 50 keys · HY2.0-4P','M5Stack v1.1 · 50 клавіш · HY2.0-4P'], w:84, h:54, col:'#1f1f1f', x:262, y:0, rot:0, kind:'cardkb', ok:true,
+    pins:[['GND','GND','1',66,1.6],['VCC','5V','2',68,1.6],['SDA','SDA','3',70,1.6],['SCL','SCL','4',72,1.6]],
+    src:['M5Stack docs, Unit CardKB v1.1: 84 × 54 mm, 50 keys, HY2.0-4P: black GND, red 5V, yellow SDA, white SCL; I2C 0x5F. Key rows from the official M5Stack key map. Connector position on the board approximate.','M5Stack docs, Unit CardKB v1.1: 84 × 54 мм, 50 клавіш, HY2.0-4P: чорний GND, червоний 5V, жовтий SDA, білий SCL; I2C 0x5F. Ряди клавіш — з офіційної таблиці M5Stack. Місце роз\'єму на платі приблизне.']},
+  {id:'oled', title:'OLED 0.91″', sub:['SSD1306 128×32 · I2C', 'SSD1306 128×32 · I2C'], w:38, h:12.11, col:'#0d1b2a', x:252, y:84, rot:0, kind:'oled', ok:false, chk:true,
+    pins:row([['GND','GND'],['VCC','VCC'],['SCL','SCL'],['SDA','SDA']], 2.54, 1.6).map(p => [p[0], p[1], p[2], 1.6, 2.2 + (+p[2] - 1) * 2.54]),
+    src:['Module 38.00 × 12.11 mm, glass 30.00 × 11.50 mm (measured for the SICH-S3 case). Pin order not confirmed.', 'Модуль 38.00 × 12.11 мм, скло 30.00 × 11.50 мм (заміряно для корпусу SICH-S3). Порядок пінів не підтверджений.']},
+  {id:'enc', title:'KY-040', sub:['encoder · module', 'енкодер · модуль'], w:19, h:26, col:'#1d3557', x:252, y:104, rot:0, kind:'enc', ok:false, opt:true,
+    pins:row([['CLK','CLK'],['DT','DT'],['SW','SW'],['P','+'],['GND','GND']], 2.54, 4.4).map(p => [p[0], p[1], p[2], 1.4, 7.9 + (+p[2] - 1) * 2.54]),
+    src:['Standard KY-040: header CLK DT SW + GND. Board size approximate.', 'Стандартний KY-040: гребінка CLK DT SW + GND. Розмір плати приблизний.']},
+];
+
+// connections: [from, to, group, note, flags]   to: 'esp.G4' | 'mcp.SDA' | 'R:GND' | 'J:l868.p8' (jumper) | 'X:…' (external) | 'NC'
+const C = [];
+function c(a, b, g, note = '', f = {}) { C.push({a, b, g, note, ...f}); }
+const N = {
+  spi:['Shared SPI: both radios and microSD.','Спільна SPI: обидва радіо й microSD.'],
+  jmp:['Jumper on the module itself: SX126x drives TX through DIO2.','Перемичка на самому модулі: передачею керує SX126x через DIO2.'],
+  rxen:['One wire for both modules.','Один провід для обох модулів.'],
+  ant:['Antenna on the IPX connector. Never transmit without an antenna.','Антена на роз\'єм IPX. Без антени не передавати.'],
+};
+function e22c(m, nss, busy, dio1, nrst, later) {
+  const f = later ? {opt:true} : {};
+  for (const p of ['p1','p2','p3','p4','p5','p11','p12','p20','p22']) c(`${m}.${p}`, 'R:GND', 'gnd', '', f);
+  c(`${m}.p9`, 'R:5V', 'pwr5', '', f); c(`${m}.p10`, 'R:5V', 'pwr5', '', f);
+  c(`${m}.p19`, `esp.${nss}`, 'ctrl', '', f);
+  c(`${m}.p18`, 'esp.G5', 'spi', N.spi, f); c(`${m}.p17`, 'esp.G6', 'spi', N.spi, f); c(`${m}.p16`, 'esp.G7', 'spi', N.spi, f);
+  c(`${m}.p14`, `esp.${busy}`, 'ctrl', '', f); c(`${m}.p13`, `esp.${dio1}`, 'ctrl', '', f); c(`${m}.p15`, `esp.${nrst}`, 'ctrl', '', f);
+  c(`${m}.p7`, `J:${m}.p8`, 'ctrl', N.jmp, f);
+  c(`${m}.p6`, 'esp.G13', 'ctrl', N.rxen, f);
+  c(`${m}.p21`, `X:${m === 'l868' ? 'ant868' : 'ant433'}`, 'rf', N.ant, f);
+}
+e22c('l868', 'G4', 'G16', 'G17', 'G15', false);
+e22c('l433', 'G18', 'G8', 'G9', 'G10', true);
+const NCN = ['Leave unconnected.','Не підключати.'];
+c('amp.VIN','R:5V','pwr5'); c('amp.GND','R:GND','gnd');
+c('amp.DIN','esp.G12','i2s'); c('amp.BCLK','esp.G11','i2s'); c('amp.LRC','esp.G14','i2s');
+c('amp.GAIN','NC','i2s',NCN); c('amp.SD','NC','i2s',NCN);
+c('amp.OP','spk.P','rf','',{color:'#d62828'}); c('amp.ON','spk.N','rf','',{color:'#111111'});
+c('sd.CS','esp.G0','ctrl',['GPIO0 is the BOOT button.','GPIO0 — кнопка BOOT.'],{opt:true}); c('sd.CLK','esp.G5','spi',N.spi,{opt:true}); c('sd.MOSI','esp.G6','spi',N.spi,{opt:true});
+c('sd.MISO','esp.G7','spi',N.spi,{opt:true}); c('sd.VCC','R:3V3','pwr3',['3.3 V only.','Лише 3.3 В.'],{opt:true}); c('sd.GND','R:GND','gnd','',{opt:true});
+const DC = ['Easy to swap: DIN → 39, CLK → 40.','Легко переплутати: DIN → 39, CLK → 40.'];
+c('disp.VCC','R:3V3','pwr3'); c('disp.GND','R:GND','gnd');
+c('disp.DIN','esp.G39','disp',DC); c('disp.CLK','esp.G40','disp',DC);
+c('disp.CS','esp.G41','disp'); c('disp.DC','esp.G42','disp'); c('disp.RST','esp.G2','disp'); c('disp.BL','esp.G1','disp');
+c('gps.GND','R:GND','gnd'); c('gps.VCC','R:5V','pwr5',['5 V from the UPS (module input 3.3–5 V).','5 В від UPS (вхід модуля 3.3–5 В).']);
+c('gps.TX','esp.G44','uart',['GPS TX → ESP RX.','TX GPS → RX ESP.']); c('gps.RX','esp.G43','uart',['GPS RX ← ESP TX.','RX GPS ← TX ESP.']);
+c('gps.SCL','mcp.SCL','i2c',['Compass 0x0D.','Компас 0x0D.']); c('gps.SDA','mcp.SDA','i2c',['Compass 0x0D.','Компас 0x0D.']);
+c('mic.VDD','R:3V3','pwr3',['3.3 V only.','Лише 3.3 В.']); c('mic.GND','R:GND','gnd'); c('mic.SD','esp.G45','i2s');
+c('mic.SCK','esp.G11','i2s'); c('mic.WS','esp.G14','i2s'); c('mic.LR','R:GND','gnd',['L/R to ground: left channel.','L/R на землю: лівий канал.']);
+c('buz.P','esp.G38','ctrl'); c('buz.N','R:GND','gnd');
+c('mcp.VCC','R:3V3','pwr3'); c('mcp.GND','R:GND','gnd'); c('mcp.SDA','esp.G21','i2c'); c('mcp.SCL','esp.G47','i2c',['Not GPIO48: the RGB LED is there.','Не GPIO48: там RGB-світлодіод.']);
+c('mcp.ITA','esp.G46','ctrl'); c('mcp.ITB','NC','ctrl',NCN);
+c('kb.GND','R:GND','gnd'); c('kb.VCC','R:5V','pwr5',['5 V from the UPS: does not work on USB-C alone.','5 В від UPS: на самому USB-C не працює.']);
+c('kb.SDA','mcp.SDA','i2c'); c('kb.SCL','mcp.SCL','i2c');
+c('oled.GND','mcp.GNDa','gnd','',{chk:true}); c('oled.VCC','mcp.VCCa','pwr3','',{chk:true}); c('oled.SCL','mcp.SCL','i2c','',{chk:true}); c('oled.SDA','mcp.SDA','i2c','',{chk:true});
+c('enc.P','mcp.VCCa','pwr3',['3.3 V, not 5 V.','3.3 В, не 5 В.'],{opt:true}); c('enc.GND','mcp.GNDa','gnd','',{opt:true});
+c('enc.CLK','mcp.PA4','ctrl','',{opt:true}); c('enc.DT','mcp.PA5','ctrl','',{opt:true}); c('enc.SW','mcp.PA6','ctrl','',{opt:true});
+c('pwr.V5','esp.5V','pwr5'); c('pwr.GND','esp.GND1','gnd');
+const XL = {'X:ant868':['antenna 868','антена 868'], 'X:ant433':['antenna 433','антена 433']};
+// pads of one board that are the same net
+const TIES = [['mcp.VCC','mcp.VCCa'],['mcp.VCC','mcp.VCCb'],['mcp.GND','mcp.GNDa'],['mcp.GND','mcp.GNDb']];
+const WARNINGS = [
+  ['GPIO 35 36 37', ['Octal PSRAM (N16R8)','Octal PSRAM (N16R8)']],
+  ['GPIO 19 20', ['Native USB','Нативний USB']],
+  ['GPIO 48', ['RGB LED on this clone','RGB-світлодіод на цьому клоні']],
+  ['GPIO 0 3 45 46', ['Strapping: no pull-ups','Strapping: без підтяжок']],
+  ['3.3 V', ['ESP32-S3 GPIO are not 5 V tolerant','GPIO ESP32-S3 не толерантні до 5 В']],
+  ['LoRa', ['Never two transmitters at once; never transmit without an antenna','Ніколи два передавачі одночасно; без антени не передавати']],
+];
+
+// ======================================================================= LANGUAGE
+const LANG_STORE = 'sich-s3-wiring-lang';
+let lang = 'en';
+try { lang = localStorage.getItem(LANG_STORE) === 'uk' ? 'uk' : 'en'; } catch (e) {}
+const L = v => Array.isArray(v) ? v[lang === 'en' ? 0 : 1] : (v || '');
+const TX = {
+  sub:['wiring diagram · firmware 2.0.0-beta.14','схема підключення · прошивка 2.0.0-beta.14'],
+  resetLayout:['Reset layout','Скинути розташування'], reset:['Reset marks','Скинути відмітки'],
+  modules:['Modules','Модулі'], buses:['Buses','Шини'], showOpt:['Show optional','Показувати необов\'язкове'], dont:['Do not use','Не займати'],
+  hint:['Hover a pin: where it goes · click: select and mark · drag a board: move · wheel: zoom · drag the field: pan','Наведи на пін: куди йде · клік: вибрати й відмітити · тягни модуль: перемістити · колесо: масштаб · тягни поле: рух'],
+  zin:['Zoom in','Ближче'], zout:['Zoom out','Далі'], zfit:['Fit','Усе на екран'],
+  count:['{n} of {t} connections','{n} з {t} з\'єднань'], opt:['opt.','опц.'], chk:['check','уточн.'],
+  gnd:['GND (ground)','GND (земля)'], r5:['5V rail (UPS out)','шина 5V (вихід UPS)'], r3:['3V3 rail (devkit)','шина 3V3 (девборд)'],
+  same:['on this module','цього ж модуля'], nc:['leave unconnected','не підключати'], free:['free','вільний'],
+  soldered:['✓ soldered','✓ підпаяно'], notsold:['not soldered','не підпаяно'], clickSel:['click to select','клік: вибрати'],
+  rail:['rail','шина'], pin:['pin','вивід'], left:['left row','лівий ряд'], right:['right row','правий ряд'],
+  conn:['Connection','З\'єднання'], geom:['Geometry','Геометрія'], approx:['Approximate shape','Форма приблизна'],
+  markAll:['Mark all','Відмітити все'], clearAll:['Clear all','Зняти все'], rotate:['Rotate 90° ↻','Повернути на 90° ↻'], nothing:['Nothing connected','Нічого не підключено'],
+  confirm:['Clear all “soldered” marks?','Зняти всі відмітки «підпаяно»?'],
+  howT:['How to use','Як користуватися'],
+  how:['Hover a pin to see where it goes. Click a pin, a wire or a board to list its connections; click a row to mark it soldered. Drag a board to move it. Dashed wire: not soldered yet; solid: done. Marks and layout are saved in this browser.',
+       'Наведи на пін — побачиш, куди він іде. Клікни пін, провід або модуль — з\'явиться список з\'єднань; клік по рядку відмічає «підпаяно». Модуль можна перетягнути. Пунктир — ще не підпаяно, суцільна — готово. Відмітки й розташування зберігаються в цьому браузері.'],
+  marksT:['Marks','Позначки'], markChk:['data still being checked','дані ще перевіряються'], markOpt:['optional, not counted','необов\'язкове, у відсоток не входить'],
+  foot:['Boards to scale (1 mm = 10 px, top view), pins at their real positions. Dashed outline: shape approximate. Pin assignment: include/config.h of sich-firmware. Click a board for the source of its dimensions.',
+        'Плати в масштабі (1 мм = 10 px, вид зверху), піни на реальних місцях. Пунктирна рамка — форма приблизна. Призначення пінів: include/config.h прошивки sich-firmware. Клікни модуль — побачиш джерело розмірів.'],
+};
+const T = (k, vars) => { let s = L(TX[k]); for (const v in vars || {}) s = s.replace('{' + v + '}', vars[v]); return s; };
+function applyStatic() {
+  document.documentElement.lang = lang === 'en' ? 'en' : 'uk';
+  document.querySelectorAll('[data-t]').forEach(e => { e.textContent = T(e.dataset.t); });
+  document.querySelectorAll('[data-tt]').forEach(e => { e.title = T(e.dataset.tt); });
+  document.querySelectorAll('#lang button').forEach(b => b.classList.toggle('on', b.dataset.l === lang));
+}
+
+// ======================================================================= MODEL
+const M = Object.fromEntries(MODULES.map(m => [m.id, m]));
+const PINS = {};
+const rotP = (m, x, y) => { const {w, h} = m; switch (m.rot) { case 90: return [h - y, x]; case 180: return [w - x, h - y]; case 270: return [y, w - x]; default: return [x, y]; } };
+const rotV = (m, nx, ny) => { switch (m.rot) { case 90: return [-ny, nx]; case 180: return [-nx, -ny]; case 270: return [ny, -nx]; default: return [nx, ny]; } };
+// positions the user dragged to (this browser only)
+const LAYOUT_STORE = 'sich-s3-wiring-layout-v2';
+const HOME = Object.fromEntries(MODULES.map(m => [m.id, {x:m.x, y:m.y, rot:m.rot}]));
+try { const saved = JSON.parse(localStorage.getItem(LAYOUT_STORE) || '{}') || {}; for (const m of MODULES) if (saved[m.id]) Object.assign(m, saved[m.id]); } catch (e) {}
+const saveLayout = () => { try { localStorage.setItem(LAYOUT_STORE, JSON.stringify(Object.fromEntries(MODULES.map(m => [m.id, {x:m.x, y:m.y, rot:m.rot}])))); } catch (e) {} };
+function layout() {
+for (const m of MODULES) {
+  const sw = m.rot % 180 ? m.h : m.w, sh = m.rot % 180 ? m.w : m.h;
+  m.px = m.x * S; m.py = m.y * S; m.pw = sw * S; m.ph = sh * S;
+  for (const [id, name, no, lx, ly0, nn] of m.pins) {
+    const ly = ly0 === null ? m.h : ly0;
+    // outward direction: nearest edge (round boards: up/down by row)
+    let n;
+    if (nn) n = nn;                                    // a pin row that runs into a corner keeps the row's direction
+    else if (m.shape === 'circle') n = ly < m.h / 2 ? [0, -1] : [0, 1];
+    else { const d = [[lx, -1, 0], [m.w - lx, 1, 0], [ly, 0, -1], [m.h - ly, 0, 1]].sort((a, b) => a[0] - b[0])[0]; n = [d[1], d[2]]; }
+    const [wx, wy] = rotP(m, lx, ly), [nx, ny] = rotV(m, n[0], n[1]);
+    const key = `${m.id}.${id}`;
+    PINS[key] = {key, m, id, name, no, x:(m.x + wx) * S, y:(m.y + wy) * S, nx, ny, side: m.id === 'esp' ? (lx < 5 ? 'L' : 'R') : ''};
+  }
+}
+}
+layout();
+C.forEach((w, i) => { w.i = i; w.key = `${w.a}>${w.b}`; });
+const byPin = {};
+for (const w of C) for (const k of [w.a, w.b]) if (PINS[k]) (byPin[k] ||= []).push(w);
+for (const w of C) if (!PINS[w.a]) console.error('unknown pin', w.a); else if (!/^(R:|J:|X:|NC)/.test(w.b) && !PINS[w.b]) console.error('unknown pin', w.b);
+const parent = {};
+const find = k => parent[k] === undefined || parent[k] === k ? (parent[k] = k) : (parent[k] = find(parent[k]));
+const uni = (a, b) => { parent[find(a)] = find(b); };
+for (const w of C) { if (PINS[w.b]) uni(w.a, w.b); if (w.b.startsWith('J:')) uni(w.a, w.b.slice(2)); }
+for (const [a, b] of TIES) uni(a, b);
+const netOf = k => find(k);
+
+const STORE = 'sich-s3-wiring-v2';
+let done = {};
+try { done = JSON.parse(localStorage.getItem(STORE) || '{}') || {}; } catch (e) { done = {}; }
+const save = () => { try { localStorage.setItem(STORE, JSON.stringify(done)); } catch (e) {} };
+let showOpt = true, groupsOff = new Set(), sel = null;
+const isNC = w => w.b === 'NC';
+const visible = w => (showOpt || !w.opt) && !groupsOff.has(w.g);
+
+// ======================================================================= DRAW
+const NS = 'http://www.w3.org/2000/svg';
+const el = (tag, attrs = {}, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; };
+const $ = id => document.getElementById(id);
+const gcol = g => `var(--g-${g})`;
+const LW = $('lw'), LB = $('lb'), LP = $('lp');
+const wireEls = {}, pinEls = {}, stubEls = {}, boardEls = {};
+const ESP_POWER = id => /^(3V3|5V|GND)/.test(id);
+const RAIL_STYLE = {'R:GND':['GND','gnd'], 'R:3V3':['3V3','pwr3'], 'R:5V':['5V','pwr5']};
+
+function boardGroup(m, parent) {          // a group whose local units are board millimetres
+  const t = {0:[0, 0], 90:[m.h, 0], 180:[m.w, m.h], 270:[0, m.w]}[m.rot];
+  return el('g', {transform:`translate(${(m.x + t[0]) * S},${(m.y + t[1]) * S}) scale(${S}) rotate(${m.rot})`}, parent);
+}
+function drawBoard(m) {
+  const g = el('g', {class:'board', 'data-m':m.id}, LB); boardEls[m.id] = g;
+  const b = boardGroup(m, g), sw = .25;
+  const dash = m.ok ? '' : '1.2 .8';
+  if (m.shape === 'ellipse') el('ellipse', {cx:m.w / 2, cy:m.h / 2, rx:m.w / 2, ry:m.h / 2, fill:m.col, stroke:'var(--warn)', 'stroke-width':sw, 'stroke-dasharray':dash, filter:'url(#sh)'}, b);
+  else if (m.shape === 'circle') el('circle', {cx:m.w / 2, cy:m.h / 2, r:m.w / 2, fill:m.col, stroke: m.ok ? 'rgba(0,0,0,.35)' : 'var(--warn)', 'stroke-width':sw, 'stroke-dasharray':dash, filter:'url(#sh)'}, b);
+  else el('rect', {width:m.w, height:m.h, rx: m.kind === 'mcp' ? 1 : .6, fill:m.col, stroke: m.ok ? 'rgba(0,0,0,.35)' : 'var(--warn)', 'stroke-width':sw, 'stroke-dasharray':dash, filter:'url(#sh)'}, b);
+  const shade = (x, y, w, h, fill, extra = {}) => el('rect', {x, y, width:w, height:h, fill, ...extra}, b);
+  if (m.kind === 'devkit') {
+    shade(4.97, 0.6, 18, 25.5, '#c7ccd1', {rx:.4, stroke:'#868e96', 'stroke-width':.15});               // WROOM-1 18 × 25.5 mm
+    shade(4.97, 53.65, 7, 3.5, '#adb5bd', {rx:.5}); shade(15.97, 53.65, 7, 3.5, '#adb5bd', {rx:.5});     // two USB-C (footprint)
+  }
+  if (m.kind === 'e22') {
+    el('path', {d:'M3,1.79H21V35.69H8.4V29.69H3Z', fill:'#d0d5da', stroke:'#8d959c', 'stroke-width':.15}, b);  // shield (footprint silk)
+    shade(1.5, 32.03, 5, 5, '#e9c46a', {rx:.4});                                                       // IPX connector
+    el('circle', {cx:-1.4, cy:33.07, r:.4, fill:'#fff'}, b);                                           // pin-1 mark
+  }
+  if (m.kind === 'mcp') { el('circle', {cx:2, cy:2, r:1, fill:'#fff', opacity:.8}, b); el('circle', {cx:2, cy:21, r:1, fill:'#fff', opacity:.8}, b); shade(29.5, 3, 6.5, 17, '#f1f3f5', {rx:.3}); shade(12, 7, 9, 9, '#111', {rx:.3}); }
+  if (m.kind === 'amp') { el('circle', {cx:3.2, cy:2.53, r:1.475, fill:'#fff', opacity:.8}, b); el('circle', {cx:15.9, cy:2.53, r:1.475, fill:'#fff', opacity:.8}, b); shade(7.3, 7, 4.5, 4.5, '#111', {rx:.2}); }
+  if (m.kind === 'mic') el('circle', {cx:7, cy:7, r:1.2, fill:'#adb5bd'}, b);
+  if (m.kind === 'ups') { for (const y of [2.5, 23]) { shade(4, y, 65.2, 18.6, '#2f9e44', {rx:9.3}); shade(4, y, 6, 18.6, '#adb5bd', {rx:3}); el('text', {x:40, y:y + 11.5, 'font-size':4, 'text-anchor':'middle', fill:'#e6fcf5'}, b).textContent = '18650'; } shade(-1.5, 18.5, 4, 9, '#adb5bd', {rx:1}); el('text', {x:6, y:24.2, 'font-size':2.6, fill:'#fff', transform:'rotate(-90 6 24.2)', 'text-anchor':'middle'}, b).textContent = 'Type-C'; }
+  if (m.kind === 'disp') { shade((58 - 40.8) / 2 + 3, (35 - 30.6) / 2, 40.8, 30.6, '#05080b', {rx:.4}); shade(0.4, 9.5, 2.2, 16, '#f1f3f5', {rx:.2}); }
+  if (m.kind === 'gps') shade(3, 3, 15, 15, '#c9a227', {rx:.6});
+  if (m.kind === 'spk') { el('ellipse', {cx:m.w / 2, cy:m.h / 2, rx:m.w / 2 - 2, ry:m.h / 2 - 2, fill:'#343a40'}, b); el('ellipse', {cx:m.w / 2, cy:m.h / 2, rx:5, ry:3.4, fill:'#868e96'}, b); }
+  if (m.kind === 'buz') el('circle', {cx:6, cy:6, r:1.2, fill:'#000'}, b);
+  if (m.kind === 'sd') shade(2, 3, 12, 13, '#adb5bd', {rx:.4});
+  if (m.kind === 'oled') shade(6.5, 0.3, 30, 11.5, '#000', {rx:.3});
+  if (m.kind === 'enc') { el('circle', {cx:11.5, cy:13, r:6, fill:'#adb5bd'}, b); el('circle', {cx:11.5, cy:13, r:3, fill:'#6c757d'}, b); }
+  if (m.kind === 'cardkb') {
+    shade(63, 0.3, 11, 3.6, '#f1f3f5', {rx:.3});                                                       // HY2.0-4P socket
+    const rows = [['ESC','1','2','3','4','5','6','7','8','9','0','Back','Up'], ['TAB','q','w','e','r','t','y','u','i','o','p','Fn','Down'],
+                  [null,'Shift','a','s','d','f','g','h','j','k','l','Enter','Left'], [null,'Sym','z','x','c','v','b','n','m',',','.','SPACE','Right']];
+    const pitch = 6.2, kw = 5.2, x0 = (84 - 13 * pitch) / 2 + .5, y0 = 20;
+    rows.forEach((r, ri) => r.forEach((k, ci) => {
+      if (k === null) return;
+      const x = x0 + ci * pitch, y = y0 + ri * 8;
+      shade(x, y, kw, 6, '#d9dde1', {rx:.8});
+      const fs = k.length > 3 ? 1.35 : k.length > 1 ? 1.6 : 2.4;
+      el('text', {x:x + kw / 2, y:y + 3 + fs / 2.8, 'font-size':fs, 'text-anchor':'middle', fill:'#212529', 'font-family':'var(--font)'}, b).textContent = k;
+    }));
+    el('text', {x:42, y:12, 'font-size':3.4, 'text-anchor':'middle', fill:'#868e96', 'font-weight':700}, b).textContent = 'CardKB';
+  }
+  // titles: upright, outside the board, above it
+  const tx = m.px, ty = m.py - 8;
+  el('text', {x:tx, y:ty - 13, class:'ttl tclick', fill:'var(--ink)'}, g).textContent = L(m.title);
+  el('text', {x:tx, y:ty, class:'sub', fill:'var(--dim)'}, g).textContent = L(m.sub);
+  g.addEventListener('pointerdown', ev => startMove(m, ev));
+  g.style.cursor = 'move';
+}
+let mv = null, mvFrame = 0;
+function toWorld(ev) { const r = svg.getBoundingClientRect(); return [(ev.clientX - r.left - view.x) / view.s / S, (ev.clientY - r.top - view.y) / view.s / S]; }
+function startMove(m, ev) {
+  if (ev.button !== 0) return;
+  ev.stopPropagation();
+  const [wx, wy] = toWorld(ev);
+  mv = {m, dx:wx - m.x, dy:wy - m.y, sx:ev.clientX, sy:ev.clientY, moved:false};
+}
+addEventListener('pointermove', ev => {
+  if (!mv) return;
+  if (!mv.moved && Math.abs(ev.clientX - mv.sx) + Math.abs(ev.clientY - mv.sy) < 4) return;
+  mv.moved = true; svg.classList.add('drag'); tip.style.display = 'none';
+  const [wx, wy] = toWorld(ev);
+  mv.m.x = Math.round(wx - mv.dx); mv.m.y = Math.round(wy - mv.dy);          // 1 mm steps
+  if (!mvFrame) mvFrame = requestAnimationFrame(() => { mvFrame = 0; layout(); drawAll(); });
+});
+addEventListener('pointerup', () => {
+  if (!mv) return;
+  const {m} = mv, dragged = mv.moved; mv = null; svg.classList.remove('drag');
+  if (dragged) { saveLayout(); moved = true; } else select({type:'mod', key:m.id});
+});
+function rotateMod(m) { m.rot = (m.rot + 90) % 360; layout(); drawAll(); saveLayout(); }
+function drawPin(p) {
+  const g = el('g', {class:'pin', 'data-k':p.key}, LP); pinEls[p.key] = g;
+  if (p.m.kind === 'e22') { const horiz = p.nx !== 0; el('rect', {class:'pd', x:p.x - (horiz ? 12 : 7), y:p.y - (horiz ? 7 : 12), width: horiz ? 24 : 14, height: horiz ? 14 : 24, rx:2}, g); }
+  else el('circle', {cx:p.x, cy:p.y, r: p.m.kind === 'cardkb' ? 5.5 : 7.5}, g);
+  // label inside the board, away from the edge
+  const inward = p.m.kind === 'e22' ? 34 : 13;
+  const lx = p.x - p.nx * inward, ly = p.y - p.ny * inward;
+  const t = el('text', {x:lx, y:ly + 4}, g); t.textContent = p.name;
+  if (p.m.kind === 'e22') t.style.fill = '#212529';
+  if (p.nx > 0) t.setAttribute('text-anchor', 'end'); else if (p.nx < 0) t.setAttribute('text-anchor', 'start');
+  else { t.setAttribute('transform', `rotate(-90 ${lx} ${ly})`); t.setAttribute('y', ly + 4); t.setAttribute('text-anchor', p.ny > 0 ? 'start' : 'end'); }
+  if (p.m.kind === 'e22') { const n = el('text', {class:'no', x:p.x - p.nx * 21, y:p.y + 3.5, 'text-anchor':'middle'}, g); n.textContent = p.no; }
+  if (p.m.id === 'esp' && !byPin[p.key] && !ESP_POWER(p.id)) g.classList.add('unused');
+  el('circle', {cx:p.x, cy:p.y, r:12, fill:'transparent'}, g);
+  g.addEventListener('mouseenter', ev => hoverPin(p, ev)); g.addEventListener('mousemove', moveTip); g.addEventListener('mouseleave', unhover);
+  g.addEventListener('click', ev => { ev.stopPropagation(); select({type:'pin', key:p.key}); });
+}
+function drawStub(w) {                      // rails, jumpers, externals, not-connected
+  const a = PINS[w.a], g = el('g', {class:'stub wire', 'data-i':w.i}, LW); stubEls[w.i] = g; wireEls[w.i] = g;
+  const SL = 34, x2 = a.x + a.nx * SL, y2 = a.y + a.ny * SL, col = gcol(w.g);
+  const anchor = a.nx > 0 ? 'start' : a.nx < 0 ? 'end' : 'middle', ty = a.ny > 0 ? 12 : a.ny < 0 ? -6 : 3.5;
+  if (w.b.startsWith('R:')) {
+    const [txt] = RAIL_STYLE[w.b];
+    el('path', {class:'vis', d:`M${a.x},${a.y}L${x2},${y2}`, stroke:col}, g);
+    const tw = w.b === 'R:GND' ? 32 : 30, tx = a.nx > 0 ? x2 : a.nx < 0 ? x2 - tw : x2 - tw / 2, tyy = a.ny > 0 ? y2 : a.ny < 0 ? y2 - 16 : y2 - 8;
+    el('rect', {x:tx, y:tyy, width:tw, height:16, rx:8, fill: w.b === 'R:GND' ? '#111111' : col}, g);
+    el('text', {x:tx + tw / 2, y:tyy + 11.5, 'text-anchor':'middle', fill:'#fff'}, g).textContent = txt;
+  } else if (w.b.startsWith('J:')) {
+    const b = PINS[w.b.slice(2)], o = 26;
+    el('path', {class:'vis', d:`M${a.x},${a.y}C${a.x + a.nx * o},${a.y + a.ny * o} ${b.x + b.nx * o},${b.y + b.ny * o} ${b.x},${b.y}`, stroke:col}, g);
+  } else if (w.b.startsWith('X:')) {
+    el('path', {class:'vis', d:`M${a.x},${a.y}L${x2},${y2}`, stroke:col}, g);
+    el('text', {x:x2 + a.nx * 4, y:y2 + ty, 'text-anchor':anchor, fill:'var(--dim)'}, g).textContent = '→ ' + L(XL[w.b]);
+  } else if (isNC(w)) {
+    const x = a.x + a.nx * 16, y = a.y + a.ny * 16;
+    el('path', {class:'vis', d:`M${x - 4},${y - 4}L${x + 4},${y + 4}M${x - 4},${y + 4}L${x + 4},${y - 4}`, stroke:'var(--faint)', style:'stroke-dasharray:none;stroke-width:1.6'}, g);
+  }
+  if (!isNC(w)) el('path', {class:'hit', d:`M${a.x},${a.y}L${x2 + a.nx * 20},${y2 + a.ny * 20}`}, g);
+  bindWire(g, w);
+}
+function bindWire(g, w) {
+  g.addEventListener('mouseenter', ev => hoverWire(w, ev)); g.addEventListener('mousemove', moveTip); g.addEventListener('mouseleave', unhover);
+  g.addEventListener('click', ev => { ev.stopPropagation(); select({type:'wire', key:w.i}); });
+}
+function pathFor(w) {                       // a jumper wire: leaves each pin straight out, then bends
+  const a = PINS[w.a], b = PINS[w.b];
+  const d = Math.hypot(b.x - a.x, b.y - a.y), K = Math.max(40, Math.min(220, d * .45));
+  return `M${a.x},${a.y}C${a.x + a.nx * K},${a.y + a.ny * K} ${b.x + b.nx * K},${b.y + b.ny * K} ${b.x},${b.y}`;
+}
+function drawWire(w) {
+  const g = el('g', {class:'wire', 'data-i':w.i}, LW); wireEls[w.i] = g;
+  const d = pathFor(w);
+  el('path', {class:'vis', d, stroke:'rgba(0,0,0,.16)', transform:'translate(0,2)', style:'stroke-dasharray:none'}, g);
+  el('path', {class:'vis', d, stroke:w.color || gcol(w.g)}, g);
+  el('path', {class:'hit', d}, g);
+  bindWire(g, w);
+}
+function drawAll() {
+  for (const layer of [LW, LB, LP]) layer.textContent = '';
+  for (const o of [wireEls, pinEls, stubEls, boardEls]) for (const k in o) delete o[k];
+  MODULES.forEach(drawBoard);
+  for (const w of C) (PINS[w.b] ? drawWire : drawStub)(w);
+  for (const p of Object.values(PINS)) if (p.m.id === 'esp' && ESP_POWER(p.id)) {
+    const rail = p.id.startsWith('GND') ? 'R:GND' : p.id.startsWith('5V') ? 'R:5V' : 'R:3V3';
+    const fake = {i:'e' + p.key, a:p.key, b:rail, g:RAIL_STYLE[rail][1], note:'', esp:true};
+    drawStub(fake); stubEls[fake.i].classList.add('esp-rail');
+  }
+  Object.values(PINS).forEach(drawPin);
+  refresh();
+}
+
+// ======================================================================= STATE → VIEW
+function wiresOfMod(id) { return C.filter(w => w.a.startsWith(id + '.') || w.b.startsWith(id + '.') || w.b === `J:${id}`); }
+const countable = w => !isNC(w) && (showOpt || !w.opt);
+function refresh() {
+  const all = C.filter(w => countable(w) && !w.opt), n = all.filter(w => done[w.key]).length;
+  const pct = all.length ? Math.round(n / all.length * 100) : 0;
+  $('pct').textContent = pct + '%'; $('fill').style.width = pct + '%'; $('cnt').textContent = T('count', {n, t:all.length});
+  for (const w of C) {
+    const g = wireEls[w.i]; if (!g) continue;
+    g.classList.toggle('todo', !done[w.key] && !isNC(w));
+    g.classList.toggle('later', !!w.opt && !done[w.key]);
+    g.style.display = visible(w) ? '' : 'none';
+  }
+  for (const k in PINS) {
+    const ws = byPin[k] || [], real = ws.filter(w => !isNC(w));
+    pinEls[k].classList.toggle('done', real.length > 0 && real.every(w => done[w.key]));
+    const hidden = ws.length && ws.every(w => !visible(w)); pinEls[k].style.opacity = hidden ? .25 : '';
+  }
+  for (const m of MODULES) boardEls[m.id].style.opacity = (!showOpt && m.opt) ? .25 : '';
+  renderMods(); renderInfo(); applyHL();
+}
+function renderMods() {
+  const ul = $('mods'); ul.innerHTML = '';
+  for (const m of MODULES) {
+    if (m.id === 'esp') continue;
+    const ws = wiresOfMod(m.id).filter(w => !isNC(w)), d = ws.filter(w => done[w.key]).length;
+    const li = document.createElement('li'), b = document.createElement('button');
+    b.className = sel && sel.type === 'mod' && sel.key === m.id ? 'on' : '';
+    b.innerHTML = `<span class="dot" style="background:${m.col}"></span><span class="t"><b>${L(m.title)}${m.opt ? `<span class="badge opt">${T('opt')}</span>` : ''}${m.chk ? `<span class="badge chk">${T('chk')}</span>` : ''}</b><span>${L(m.sub)}</span></span><span class="cnt ${d === ws.length && ws.length ? 'full' : ''}">${d}/${ws.length}</span>`;
+    b.onclick = () => { select({type:'mod', key:m.id}); focusMod(m); };
+    li.appendChild(b); ul.appendChild(li);
+  }
+}
+function renderChips() {
+  const box = $('chips'); box.innerHTML = '';
+  for (const g in GROUPS) {
+    const b = document.createElement('button'); b.className = 'chip' + (groupsOff.has(g) ? ' off' : '');
+    b.innerHTML = `<i style="background:${gcol(g)}"></i>${L(GROUPS[g])}`;
+    b.onclick = () => { groupsOff.has(g) ? groupsOff.delete(g) : groupsOff.add(g); renderChips(); refresh(); };
+    box.appendChild(b);
+  }
+}
+function renderWarns() { $('warns').innerHTML = WARNINGS.map(([p, t]) => `<li><b>${p}</b><span>${L(t)}</span></li>`).join(''); }
+
+// target text for a connection seen from pin `from`
+function farText(w, fromKey) {
+  const other = w.a === fromKey ? w.b : w.a;
+  if (other.startsWith('R:')) return T(other === 'R:GND' ? 'gnd' : other === 'R:5V' ? 'r5' : 'r3');
+  if (other.startsWith('J:')) { const p = PINS[other.slice(2)]; return `${p.name} (№${p.no}) ${T('same')}`; }
+  if (other.startsWith('X:')) return L(XL[other]);
+  if (other === 'NC') return T('nc');
+  return pinLabel(other);
+}
+function pinLabel(k) { const p = PINS[k]; if (!p) return k; if (p.m.id === 'esp') return /^G\d/.test(p.id) ? `ESP GPIO${p.id.slice(1)}` : `ESP ${p.name}`; return `${L(p.m.title)} · ${p.name}${p.no ? ' (№' + p.no + ')' : ''}`; }
+function pinConns(k) {
+  const own = (byPin[k] || []).slice();
+  for (const w of C) if (w.b === `J:${k}`) own.push(w);
+  return own;
+}
+
+// ======================================================================= HOVER / SELECT / HIGHLIGHT
+let hover = null;
+const tip = $('tip');
+function showTip(html, ev) { tip.innerHTML = html; tip.style.display = 'block'; moveTip(ev); }
+function moveTip(ev) { const x = Math.min(ev.clientX + 16, innerWidth - tip.offsetWidth - 8), y = Math.min(ev.clientY + 16, innerHeight - tip.offsetHeight - 8); tip.style.left = x + 'px'; tip.style.top = y + 'px'; }
+function unhover() { hover = null; tip.style.display = 'none'; applyHL(); }
+function hoverPin(p, ev) {
+  hover = {type:'pin', key:p.key};
+  const ws = pinConns(p.key), note = p.m.id === 'esp' ? L(ESP_NOTES[p.id]) : '';
+  if (p.m.id === 'esp' && ESP_POWER(p.id)) { showTip(`<b>${pinLabel(p.key)}</b><div>${T(p.id.startsWith('GND') ? 'gnd' : p.id.startsWith('5V') ? 'r5' : 'r3')}</div>`, ev); applyHL(); return; }
+  const lines = ws.map(w => `<div>→ ${farText(w, p.key)} <span class="k">· ${L(GROUPS[w.g])}${isNC(w) ? '' : ' · ' + T(done[w.key] ? 'soldered' : 'notsold')}</span></div>`).join('');
+  const notes = [note, ...ws.map(w => L(w.note))].filter(Boolean);
+  showTip(`<b>${pinLabel(p.key)}</b>${lines || `<div class="k">${T('free')}</div>`}${notes.length ? `<div class="note">${[...new Set(notes)].join('<br>')}</div>` : ''}`, ev);
+  applyHL();
+}
+function hoverWire(w, ev) {
+  hover = {type:'wire', key:w.i};
+  if (w.esp) { showTip(`<b>${pinLabel(w.a)}</b><div>${farText(w, w.a)}</div>`, ev); applyHL(); return; }
+  showTip(`<b>${pinLabel(w.a)}</b><div>→ ${farText(w, w.a)}</div><div class="k">${L(GROUPS[w.g])}${isNC(w) ? '' : ' · ' + T(done[w.key] ? 'soldered' : 'notsold') + (done[w.key] ? '' : ' · ' + T('clickSel'))}</div>${w.note ? `<div class="note">${L(w.note)}</div>` : ''}`, ev);
+  applyHL();
+}
+function hlSet(focus) {
+  const wires = new Set(), pins = new Set(), mods = new Set();
+  if (!focus) return null;
+  const addW = w => { wires.add(w.i); pins.add(w.a); if (PINS[w.b]) pins.add(w.b); if (w.b.startsWith('J:')) pins.add(w.b.slice(2)); };
+  if (focus.type === 'pin') {
+    const net = netOf(focus.key);
+    for (const w of C) if (netOf(w.a) === net && (PINS[w.b] || w.b.startsWith('J:') || w.a === focus.key)) addW(w);
+    for (const w of pinConns(focus.key)) addW(w);
+    pins.add(focus.key);
+    for (const k in PINS) if (netOf(k) === net) pins.add(k);
+  } else if (focus.type === 'wire') { const w = typeof focus.key === 'number' ? C[focus.key] : null; if (w) { const net = netOf(w.a); if (PINS[w.b] || w.b.startsWith('J:')) for (const x of C) if (netOf(x.a) === net && PINS[x.b]) addW(x); addW(w); } else pins.add(String(focus.key).slice(1)); }
+  else if (focus.type === 'mod') { for (const w of wiresOfMod(focus.key)) addW(w); mods.add(focus.key); for (const k in PINS) if (k.startsWith(focus.key + '.')) pins.add(k); }
+  for (const k of pins) if (PINS[k]) mods.add(PINS[k].m.id);
+  return {wires, pins, mods};
+}
+function applyHL() {
+  const s = hlSet(hover || sel), svg = $('cv');
+  svg.classList.toggle('dimmed', !!s);
+  for (const i in wireEls) { const on = s && s.wires.has(isNaN(i) ? i : +i); wireEls[i].classList.toggle('hl', !!on); wireEls[i].classList.toggle('sel', !!(sel && sel.type === 'wire' && sel.key === +i)); }
+  for (const k in pinEls) pinEls[k].classList.toggle('hl', !!(s && s.pins.has(k)));
+  for (const id in boardEls) boardEls[id].classList.toggle('hl', !!(s && s.mods.has(id)));
+}
+function select(s) { sel = s; refresh(); }
+function toggle(w) { if (isNC(w)) return; done[w.key] = !done[w.key]; if (!done[w.key]) delete done[w.key]; save(); refresh(); }
+
+function connRow(w, fromKey) {
+  const li = document.createElement('li');
+  const nc = isNC(w);
+  li.innerHTML = `<span class="cb ${done[w.key] ? 'on' : ''}" style="${nc ? 'visibility:hidden' : ''}">${done[w.key] ? '✓' : ''}</span><span><span class="f"><span class="gtag" style="background:${w.color || gcol(w.g)}"></span>${pinLabel(fromKey)} <i>→</i> ${farText(w, fromKey)}</span>${w.note ? `<span class="n ${w.chk ? 'w' : ''}">${L(w.note)}</span>` : ''}</span>`;
+  li.onclick = () => toggle(w);
+  li.onmouseenter = () => { hover = {type:'wire', key:w.i}; applyHL(); }; li.onmouseleave = () => { hover = null; applyHL(); };
+  return li;
+}
+function renderInfo() {
+  const box = $('info'); box.innerHTML = '';
+  if (!sel) {
+    box.innerHTML = `<h3>${T('howT')}</h3><div class="empty">${T('how')}</div>
+      <h3>${T('marksT')}</h3><div class="empty"><span class="badge chk">${T('chk')}</span> ${T('markChk')}<br><span class="badge opt">${T('opt')}</span> ${T('markOpt')}</div>
+      <div class="foot">${T('foot')}</div>`;
+    return;
+  }
+  let title = '', sub = '', list = [], note = '';
+  if (sel.type === 'pin') {
+    const p = PINS[sel.key]; title = pinLabel(sel.key); sub = p.m.id === 'esp' ? `${T('pin')} ${p.no} (${T(p.side === 'L' ? 'left' : 'right')})` : L(p.m.sub) + (p.no ? ` · ${T('pin')} ${p.no}` : '');
+    list = pinConns(sel.key).map(w => [w, sel.key]); note = p.m.id === 'esp' ? L(ESP_NOTES[p.id]) : '';
+  } else if (sel.type === 'wire') {
+    const w = C[sel.key]; if (!w) { sel = null; return renderInfo(); }
+    title = T('conn'); sub = L(GROUPS[w.g]); list = [[w, w.a]];
+  } else {
+    const m = M[sel.key]; title = L(m.title); sub = L(m.sub); note = L(m.note) + `<div class="foot" style="color:var(--dim)">${T(m.ok ? 'geom' : 'approx')}: ${L(m.src)}</div>`;
+    list = wiresOfMod(m.id).map(w => [w, w.a.startsWith(m.id + '.') ? w.a : w.b]);
+  }
+  box.innerHTML = `<div class="ititle">${title}</div><div class="isub">${sub}</div>${note ? `<div class="empty" style="color:var(--warn);margin-bottom:8px">${note}</div>` : ''}`;
+  if (sel.type === 'mod' && list.length) {
+    const r = document.createElement('div'); r.className = 'row2';
+    const all = document.createElement('button'); all.className = 'btn'; all.textContent = T('markAll');
+    all.onclick = () => { list.forEach(([w]) => { if (!isNC(w)) done[w.key] = true; }); save(); refresh(); };
+    const none = document.createElement('button'); none.className = 'btn'; none.textContent = T('clearAll');
+    none.onclick = () => { list.forEach(([w]) => delete done[w.key]); save(); refresh(); };
+    r.append(all, none); box.appendChild(r);
+    const r2 = document.createElement('div'); r2.className = 'row2';
+    const rot = document.createElement('button'); rot.className = 'btn'; rot.textContent = T('rotate');
+    const m = M[sel.key]; rot.onclick = () => rotateMod(m);
+    r2.append(rot); box.appendChild(r2);
+  }
+  const ul = document.createElement('ul'); ul.className = 'conns';
+  if (!list.length) ul.innerHTML = `<li class="empty" style="cursor:default">${T('nothing')}</li>`;
+  list.forEach(([w, k]) => ul.appendChild(connRow(w, k)));
+  box.appendChild(ul);
+}
+
+// ======================================================================= PAN / ZOOM
+const svg = $('cv'), vp = $('vp');
+let view = {x:0, y:0, s:1};
+const applyView = () => vp.setAttribute('transform', `translate(${view.x},${view.y}) scale(${view.s})`);
+function bounds() { let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; for (const m of MODULES) { x0 = Math.min(x0, m.px); y0 = Math.min(y0, m.py); x1 = Math.max(x1, m.px + m.pw); y1 = Math.max(y1, m.py + m.ph); } return {x0:x0 - 120, y0:y0 - 60, x1:x1 + 160, y1:y1 + 80}; }
+function fit() { const b = bounds(), r = svg.getBoundingClientRect(); const s = Math.min(r.width / (b.x1 - b.x0), r.height / (b.y1 - b.y0)); view = {s, x:(r.width - (b.x1 - b.x0) * s) / 2 - b.x0 * s, y:(r.height - (b.y1 - b.y0) * s) / 2 - b.y0 * s}; applyView(); }
+function zoomAt(f, cx, cy) { const s = Math.max(.15, Math.min(4, view.s * f)); f = s / view.s; view.x = cx - (cx - view.x) * f; view.y = cy - (cy - view.y) * f; view.s = s; applyView(); }
+function focusMod(m) { const r = svg.getBoundingClientRect(); const s = Math.min(2, Math.min(r.width / (m.pw + 400), r.height / (m.ph + 240))); view = {s, x:r.width / 2 - (m.px + m.pw / 2) * s, y:r.height / 2 - (m.py + m.ph / 2) * s}; applyView(); }
+svg.addEventListener('wheel', ev => { ev.preventDefault(); const r = svg.getBoundingClientRect(); zoomAt(Math.exp(-ev.deltaY * .0015), ev.clientX - r.left, ev.clientY - r.top); }, {passive:false});
+const ptrs = new Map(); let drag = null, moved = false, pinch = null;
+svg.addEventListener('pointerdown', ev => { ptrs.set(ev.pointerId, {x:ev.clientX, y:ev.clientY}); moved = false;
+  if (ptrs.size === 1) drag = {x:ev.clientX, y:ev.clientY, vx:view.x, vy:view.y};
+  if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch = {d:Math.hypot(a.x - b.x, a.y - b.y), s:view.s}; drag = null; } });
+svg.addEventListener('pointermove', ev => { if (!ptrs.has(ev.pointerId)) return; ptrs.set(ev.pointerId, {x:ev.clientX, y:ev.clientY});
+  if (pinch && ptrs.size === 2) { const [a, b] = [...ptrs.values()], r = svg.getBoundingClientRect(); zoomAt(pinch.s * Math.hypot(a.x - b.x, a.y - b.y) / pinch.d / view.s, (a.x + b.x) / 2 - r.left, (a.y + b.y) / 2 - r.top); moved = true; return; }
+  if (drag) { const dx = ev.clientX - drag.x, dy = ev.clientY - drag.y; if (Math.abs(dx) + Math.abs(dy) > 4) { moved = true; svg.classList.add('drag'); if (!svg.hasPointerCapture(ev.pointerId)) svg.setPointerCapture(ev.pointerId); } if (moved) { view.x = drag.vx + dx; view.y = drag.vy + dy; applyView(); } } });
+const endPtr = ev => { ptrs.delete(ev.pointerId); if (ptrs.size < 2) pinch = null; if (!ptrs.size) { drag = null; svg.classList.remove('drag'); } };
+svg.addEventListener('pointerup', endPtr); svg.addEventListener('pointercancel', endPtr);
+svg.addEventListener('click', ev => { if (moved) { ev.stopPropagation(); moved = false; return; } }, true);
+$('bgrect').addEventListener('click', () => { if (sel) select(null); });
+$('zin').onclick = () => { const r = svg.getBoundingClientRect(); zoomAt(1.25, r.width / 2, r.height / 2); };
+$('zout').onclick = () => { const r = svg.getBoundingClientRect(); zoomAt(.8, r.width / 2, r.height / 2); };
+$('zfit').onclick = fit;
+$('reset').onclick = () => { if (confirm(T('confirm'))) { done = {}; save(); refresh(); } };
+$('resetLayout').onclick = () => { for (const m of MODULES) Object.assign(m, HOME[m.id]); try { localStorage.removeItem(LAYOUT_STORE); } catch (e) {} layout(); drawAll(); fit(); };
+$('showOpt').onchange = e => { showOpt = e.target.checked; refresh(); };
+addEventListener('resize', fit);
+addEventListener('keydown', e => { if (e.key === 'Escape') select(null); });
+
+document.querySelectorAll('#lang button').forEach(b => b.onclick = () => { if (b.dataset.l === lang) return; lang = b.dataset.l; try { localStorage.setItem(LANG_STORE, lang); } catch (e) {} applyStatic(); renderChips(); renderWarns(); drawAll(); });
+applyStatic(); renderChips(); renderWarns(); drawAll(); fit();
+</script>
+</body>
+</html>
